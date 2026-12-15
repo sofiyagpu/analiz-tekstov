@@ -1,0 +1,15 @@
+{
+  "name": "analiz-tekstov",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Портал «Анализ текстов» — документы учеников и комментарии учителя",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix web install",
+    "dev": "concurrently -k -n api,web -c blue,green \"npm --prefix server run dev\" \"npm --prefix web run dev\"",
+    "build": "npm --prefix web run build",
+    "start": "npm run build && NODE_ENV=production npm --prefix server start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0"
+  }
+}
