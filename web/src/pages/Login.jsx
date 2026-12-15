@@ -40,7 +40,7 @@ export default function Login() {
         <h1 className="hero-title">Пишите, загружайте и&nbsp;получайте отзывы</h1>
         <p className="hero-sub">
           Ученики создают документы прямо в браузере или загружают готовые файлы. Учитель оставляет
-          комментарии на полях — как в Google Docs.
+          комментарии на полях.
         </p>
 
         <form className="auth-card" onSubmit={submit}>
