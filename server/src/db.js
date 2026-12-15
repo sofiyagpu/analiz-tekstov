@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hashPassword, verifyPassword } from './auth.js';
+import { hashPassword, normLogin, verifyPassword } from './auth.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // На Railway подключённый Volume сам выставляет RAILWAY_VOLUME_MOUNT_PATH.
@@ -63,10 +63,20 @@ CREATE INDEX IF NOT EXISTS idx_comments_doc ON comments(document_id);
 `);
 
 // Учитель портала. Пароль — только из переменной окружения (репозиторий публичный).
-const teacherLogin = process.env.TEACHER_LOGIN || 'kabenova';
+export const TEACHER_LOGIN = normLogin(process.env.TEACHER_LOGIN || 'Aliya Muslimovna');
+const teacherLogin = TEACHER_LOGIN;
 const teacherName = process.env.TEACHER_NAME || 'Кабенова Алия Муслимовна';
 const teacherPassword = process.env.TEACHER_PASSWORD;
-const existing = db.prepare('SELECT * FROM users WHERE username = ?').get(teacherLogin);
+let existing = db.prepare('SELECT * FROM users WHERE username = ?').get(teacherLogin);
+if (!existing) {
+  // Логин сменили — переименовываем ту же учётную запись, чтобы сохранить её комментарии.
+  const prev = db.prepare("SELECT * FROM users WHERE role = 'teacher' AND name = ? ORDER BY id LIMIT 1").get(teacherName);
+  if (prev && prev.username !== teacherLogin) {
+    db.prepare('UPDATE users SET username = ? WHERE id = ?').run(teacherLogin, prev.id);
+    existing = { ...prev, username: teacherLogin };
+    console.log(`[db] логин учителя изменён: ${prev.username} → ${teacherLogin}`);
+  }
+}
 if (!teacherPassword) {
   if (!existing) console.warn('[db] TEACHER_PASSWORD не задан — учитель не создан');
 } else if (!existing) {

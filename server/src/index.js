@@ -4,8 +4,8 @@ import sanitizeHtml from 'sanitize-html';
 import { existsSync, readFileSync, renameSync, unlinkSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { db, UPLOAD_DIR } from './db.js';
-import { hashPassword, newToken, verifyPassword } from './auth.js';
+import { db, TEACHER_LOGIN, UPLOAD_DIR } from './db.js';
+import { hashPassword, newToken, normLogin, verifyPassword } from './auth.js';
 import { docxToHtml } from './docx.js';
 
 const app = express();
@@ -98,7 +98,7 @@ app.post('/api/auth/register', (req, res) => {
     return fail(res, 400, 'Логин: 3–32 символа, латиница, цифры, точка, дефис');
   if (password.length < 6) return fail(res, 400, 'Пароль — минимум 6 символов');
   if (
-    username.trim().toLowerCase() === (process.env.TEACHER_LOGIN || 'kabenova').toLowerCase() ||
+    normLogin(username).toLowerCase() === TEACHER_LOGIN.toLowerCase() ||
     db.prepare('SELECT 1 FROM users WHERE username = ?').get(username.trim())
   )
     return fail(res, 409, 'Такой логин уже занят');
@@ -113,7 +113,7 @@ app.post('/api/auth/register', (req, res) => {
 
 app.post('/api/auth/login', (req, res) => {
   const { username, password } = req.body || {};
-  const user = db.prepare('SELECT * FROM users WHERE username = ?').get((username || '').trim());
+  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(normLogin(username));
   if (!user || !verifyPassword(password || '', user.password_hash))
     return fail(res, 401, 'Неверный логин или пароль');
   const token = newToken();

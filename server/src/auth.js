@@ -13,6 +13,9 @@ export function verifyPassword(password, stored) {
   return candidate.length === expected.length && timingSafeEqual(candidate, expected);
 }
 
+/** Логин без лишних пробелов; регистр не важен — колонка username COLLATE NOCASE. */
+export const normLogin = (s = '') => String(s).trim().replace(/\s+/g, ' ');
+
 export function newToken() {
   return randomBytes(32).toString('hex');
 }
