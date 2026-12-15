@@ -71,14 +71,16 @@ function loadDoc(req, res) {
   const doc = db.prepare(`${DOC_SELECT} WHERE d.id = ?`).get(Number(req.params.id));
   if (!doc) return fail(res, 404, 'Документ не найден'), null;
   const u = req.user;
-  // Ученик видит свои работы и материалы учителя; учитель видит всё.
-  const canView = isTeacher(u) || doc.owner_id === u.id || doc.owner_role === 'teacher';
-  if (!canView) return fail(res, 403, 'Нет доступа к документу'), null;
+  // Все участники видят все файлы папки; править может только автор.
   doc.can_edit = doc.owner_id === u.id;
+  // Отвечать на замечания и отмечать их решёнными — автор работы и учитель.
+  doc.can_discuss = doc.can_edit || isTeacher(u);
   doc.can_comment = isTeacher(u);
   doc.can_review = isTeacher(u) && doc.owner_role === 'student';
   return doc;
 }
+
+app.get('/api/health', (req, res) => res.json({ ok: true }));
 
 /* --------------------------------------------------------------------- auth */
 
@@ -88,7 +90,10 @@ app.post('/api/auth/register', (req, res) => {
   if (!/^[\w.-]{3,32}$/.test(username.trim()))
     return fail(res, 400, 'Логин: 3–32 символа, латиница, цифры, точка, дефис');
   if (password.length < 6) return fail(res, 400, 'Пароль — минимум 6 символов');
-  if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username.trim()))
+  if (
+    username.trim().toLowerCase() === (process.env.TEACHER_LOGIN || 'kabenova').toLowerCase() ||
+    db.prepare('SELECT 1 FROM users WHERE username = ?').get(username.trim())
+  )
     return fail(res, 409, 'Такой логин уже занят');
   const { lastInsertRowid } = db
     .prepare("INSERT INTO users (username, name, password_hash, role) VALUES (?, ?, ?, 'student')")
@@ -120,14 +125,9 @@ app.post('/api/auth/logout', auth, (req, res) => {
 
 app.get('/api/documents', auth, (req, res) => {
   const q = `%${(req.query.q || '').trim()}%`;
-  const rows = isTeacher(req.user)
-    ? db.prepare(`${DOC_SELECT} WHERE (d.title LIKE ? OR u.name LIKE ?) ORDER BY d.updated_at DESC`).all(q, q)
-    : db
-        .prepare(
-          `${DOC_SELECT} WHERE (d.owner_id = ? OR u.role = 'teacher') AND d.title LIKE ?
-           ORDER BY d.updated_at DESC`,
-        )
-        .all(req.user.id, q);
+  const rows = db
+    .prepare(`${DOC_SELECT} WHERE (d.title LIKE ? OR u.name LIKE ?) ORDER BY d.updated_at DESC`)
+    .all(q, q);
   res.json({ documents: rows });
 });
 
@@ -278,6 +278,7 @@ app.post('/api/documents/:id/comments', auth, (req, res) => {
   const { body, anchor_id, quote, parent_id } = req.body || {};
   if (!body?.trim()) return fail(res, 400, 'Пустой комментарий');
   if (parent_id) {
+    if (!doc.can_discuss) return fail(res, 403, 'Отвечать на замечания может автор работы и учитель');
     const parent = db.prepare('SELECT * FROM comments WHERE id = ? AND document_id = ?').get(parent_id, doc.id);
     if (!parent) return fail(res, 404, 'Комментарий не найден');
   } else if (!isTeacher(req.user)) {
@@ -309,6 +310,8 @@ app.patch('/api/comments/:id', auth, (req, res) => {
     if (!body.trim()) return fail(res, 400, 'Пустой комментарий');
     db.prepare('UPDATE comments SET body = ? WHERE id = ?').run(body.trim(), c.id);
   }
+  if (resolved !== undefined && !found.doc.can_discuss)
+    return fail(res, 403, 'Отмечать замечания может автор работы и учитель');
   if (resolved !== undefined) db.prepare('UPDATE comments SET resolved = ? WHERE id = ?').run(resolved ? 1 : 0, c.id);
   res.json({ comment: db.prepare(`${COMMENT_SELECT} WHERE c.id = ?`).get(c.id) });
 });

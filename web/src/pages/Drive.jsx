@@ -12,6 +12,7 @@ const FILTERS = {
   student: [
     { id: 'all', label: 'Все файлы' },
     { id: 'mine', label: 'Мои работы' },
+    { id: 'class', label: 'Работы класса' },
     { id: 'materials', label: 'Материалы учителя' },
   ],
   teacher: [
@@ -105,6 +106,7 @@ export default function Drive() {
   const visible = (docs || []).filter((d) => {
     if (filter === 'mine') return d.owner_id === user.id;
     if (filter === 'materials') return d.owner_role === 'teacher';
+    if (filter === 'class') return d.owner_role === 'student' && d.owner_id !== user.id;
     if (filter === 'review') return d.status === 'submitted' && d.owner_role === 'student';
     return true;
   });
@@ -135,7 +137,7 @@ export default function Drive() {
         <label className="search">
           <Icon name="search" />
           <input
-            placeholder={isTeacher ? 'Поиск по названию или ученику' : 'Поиск в папке'}
+            placeholder="Поиск по названию или автору"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -197,8 +199,8 @@ export default function Drive() {
 
           <div className="side-hint">
             <strong>Подсказка</strong>
-            Перетащите .docx, .txt или .pdf прямо в окно — файл появится в папке. Word-документы
-            открываются в редакторе.
+            Папка общая: все видят файлы друг друга, а править может только автор. Перетащите .docx,
+            .txt или .pdf прямо в окно — файл появится в папке.
           </div>
         </aside>
 

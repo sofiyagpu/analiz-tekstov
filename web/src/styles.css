@@ -470,3 +470,4 @@ p { margin: 0; }
   .doc-actions { margin-left: auto; }
   .doc-title { font-size: 16px; }
 }
+.c-who { flex: 1; }

@@ -78,6 +78,7 @@ function Workspace({ initial }) {
   const isFile = initial.kind === 'file';
   const mode = initial.can_edit ? 'edit' : initial.can_comment ? 'comment' : 'view';
   const canComment = initial.can_comment;
+  const canDiscuss = initial.can_discuss;
 
   const [meta, setMeta] = useState(initial);
   const [title, setTitle] = useState(initial.title);
@@ -614,6 +615,7 @@ function Workspace({ initial }) {
                 canComment={canComment}
                 activeId={activeId}
                 handlers={handlers}
+                canDiscuss={canDiscuss}
                 setStatus={setStatus}
                 onAddGeneral={addGeneral}
               />
@@ -685,6 +687,7 @@ function Workspace({ initial }) {
                     thread={t}
                     me={user}
                     active={activeId === t.root.id}
+                    canDiscuss={canDiscuss}
                     {...handlers}
                   />
                 ))}
@@ -771,6 +774,7 @@ function ReviewCard({
   canComment,
   activeId,
   handlers,
+  canDiscuss,
   setStatus,
   onAddGeneral,
 }) {
@@ -851,7 +855,8 @@ function ReviewCard({
               me={user}
               orphan={!!t.root.anchor_id}
               active={activeId === t.root.id}
-              {...handlers}
+              canDiscuss={canDiscuss}
+                    {...handlers}
             />
           ))}
         </div>

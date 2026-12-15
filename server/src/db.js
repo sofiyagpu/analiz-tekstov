@@ -2,10 +2,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hashPassword } from './auth.js';
+import { hashPassword, verifyPassword } from './auth.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const DATA_DIR = process.env.DATA_DIR || join(here, '..', 'data');
+// На Railway подключённый Volume сам выставляет RAILWAY_VOLUME_MOUNT_PATH.
+export const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || join(here, '..', 'data');
 export const UPLOAD_DIR = join(DATA_DIR, 'uploads');
 mkdirSync(UPLOAD_DIR, { recursive: true });
 
@@ -61,15 +62,26 @@ CREATE INDEX IF NOT EXISTS idx_docs_owner ON documents(owner_id);
 CREATE INDEX IF NOT EXISTS idx_comments_doc ON comments(document_id);
 `);
 
-// Учитель по умолчанию — чтобы портал работал «из коробки».
-const teacherLogin = process.env.TEACHER_LOGIN || 'teacher';
-const exists = db.prepare('SELECT id FROM users WHERE username = ?').get(teacherLogin);
-if (!exists) {
-  db.prepare('INSERT INTO users (username, name, password_hash, role) VALUES (?, ?, ?, ?)').run(
+// Учитель портала. Пароль — только из переменной окружения (репозиторий публичный).
+const teacherLogin = process.env.TEACHER_LOGIN || 'kabenova';
+const teacherName = process.env.TEACHER_NAME || 'Кабенова Алия Муслимовна';
+const teacherPassword = process.env.TEACHER_PASSWORD;
+const existing = db.prepare('SELECT * FROM users WHERE username = ?').get(teacherLogin);
+if (!teacherPassword) {
+  if (!existing) console.warn('[db] TEACHER_PASSWORD не задан — учитель не создан');
+} else if (!existing) {
+  db.prepare("INSERT INTO users (username, name, password_hash, role) VALUES (?, ?, ?, 'teacher')").run(
     teacherLogin,
-    process.env.TEACHER_NAME || 'Учитель',
-    hashPassword(process.env.TEACHER_PASSWORD || 'teacher123'),
-    'teacher',
+    teacherName,
+    hashPassword(teacherPassword),
   );
-  console.log(`[db] создан учитель: ${teacherLogin} / ${process.env.TEACHER_PASSWORD ? '***' : 'teacher123'}`);
+  console.log(`[db] создан учитель: ${teacherName} (${teacherLogin})`);
+} else if (!verifyPassword(teacherPassword, existing.password_hash) || existing.role !== 'teacher') {
+  // Сменили пароль в переменных — обновляем.
+  db.prepare("UPDATE users SET password_hash = ?, role = 'teacher', name = ? WHERE id = ?").run(
+    hashPassword(teacherPassword),
+    teacherName,
+    existing.id,
+  );
+  console.log(`[db] пароль учителя ${teacherLogin} обновлён`);
 }

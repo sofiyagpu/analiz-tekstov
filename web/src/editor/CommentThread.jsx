@@ -89,7 +89,7 @@ function Message({ c, me, isTeacher, onEdit, onDelete }) {
 
 /** Ветка: корневой комментарий + ответы + поле ответа. */
 const CommentThread = forwardRef(function CommentThread(
-  { thread, me, active, orphan, onActivate, onReply, onResolve, onEdit, onDelete },
+  { thread, me, active, orphan, canDiscuss, onActivate, onReply, onResolve, onEdit, onDelete },
   ref,
 ) {
   const [reply, setReply] = useState('');
@@ -124,6 +124,7 @@ const CommentThread = forwardRef(function CommentThread(
           {orphan && <em>Фрагмент удалён из текста: </em>}«{root.quote.length > 140 ? `${root.quote.slice(0, 140)}…` : root.quote}»
         </blockquote>
       )}
+      {canDiscuss && (
       <button
         className="icon-btn xs resolve-btn"
         title={root.resolved ? 'Открыть снова' : isTeacher ? 'Отметить как решённое' : 'Отметить: исправлено'}
@@ -134,6 +135,7 @@ const CommentThread = forwardRef(function CommentThread(
       >
         <Icon name={root.resolved ? 'sync' : 'check'} size={18} />
       </button>
+      )}
       {[root, ...thread.replies].map((c) => (
         <Message
           key={c.id}
@@ -149,7 +151,7 @@ const CommentThread = forwardRef(function CommentThread(
           {thread.replies.length} {plural(thread.replies.length, 'ответ', 'ответа', 'ответов')}
         </div>
       )}
-      {(active || reply) && (
+      {canDiscuss && (active || reply) && (
         <div className="c-reply" onClick={(e) => e.stopPropagation()}>
           <AutoTextarea value={reply} onChange={setReply} onSubmit={send} placeholder="Ответить…" />
           {reply.trim() && (
