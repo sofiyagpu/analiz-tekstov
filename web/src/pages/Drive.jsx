@@ -28,7 +28,6 @@ export function StatusBadge({ doc }) {
   return (
     <span className={`badge badge-${s.tone}`}>
       {s.label}
-      {doc.grade ? ` · ${doc.grade}` : ''}
     </span>
   );
 }

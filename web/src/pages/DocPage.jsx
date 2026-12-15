@@ -12,6 +12,12 @@ import Color from '@tiptap/extension-color';
 import FontFamily from '@tiptap/extension-font-family';
 import Image from '@tiptap/extension-image';
 import CharacterCount from '@tiptap/extension-character-count';
+import Table from '@tiptap/extension-table';
+import TableRow from '@tiptap/extension-table-row';
+import TableHeader from '@tiptap/extension-table-header';
+import TableCell from '@tiptap/extension-table-cell';
+import Subscript from '@tiptap/extension-subscript';
+import Superscript from '@tiptap/extension-superscript';
 
 import { api, fileUrl } from '../api.js';
 import { useAuth } from '../auth.jsx';
@@ -91,6 +97,9 @@ function Workspace({ initial }) {
   const [showResolved, setShowResolved] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
   const [narrow, setNarrow] = useState(window.innerWidth < NARROW);
+  const isDocx = !isFile && /\.docx$/i.test(initial.original_name || '');
+  const [view, setView] = useState('doc'); // 'doc' — редактор, 'original' — файл Word как есть
+  const original = view === 'original';
   const [toast, showToast] = useToast();
 
   const version = useRef(initial.version);
@@ -121,6 +130,12 @@ function Workspace({ initial }) {
         Placeholder.configure({ placeholder: 'Начните печатать или вставьте текст…' }),
         Image.configure({ inline: true, allowBase64: true }),
         CharacterCount,
+        Table.configure({ resizable: true, cellMinWidth: 60 }),
+        TableRow,
+        TableHeader,
+        TableCell,
+        Subscript,
+        Superscript,
         CommentMark,
         CommentDraft,
       ],
@@ -367,10 +382,10 @@ function Workspace({ initial }) {
 
   /* ------------------------------------------------------ status/title */
 
-  async function setStatus(status, grade) {
+  async function setStatus(status) {
     try {
-      await api(`/documents/${initial.id}/status`, { method: 'PATCH', body: { status, grade } });
-      setMeta((m) => ({ ...m, status, grade: grade ?? m.grade }));
+      await api(`/documents/${initial.id}/status`, { method: 'PATCH', body: { status } });
+      setMeta((m) => ({ ...m, status }));
       const msg = {
         submitted: 'Работа отправлена учителю',
         draft: mode === 'edit' ? 'Работа возвращена в черновики' : 'Статус обновлён',
@@ -621,7 +636,27 @@ function Workspace({ initial }) {
               />
             )}
 
+            {isDocx && (
+              <div className="view-switch">
+                <div className="segmented" role="tablist">
+                  <button type="button" aria-selected={!original} onClick={() => setView('doc')}>
+                    <Icon name="edit" size={16} /> Текст документа
+                  </button>
+                  <button type="button" aria-selected={original} onClick={() => setView('original')}>
+                    <Icon name="eye" size={16} /> Оригинал Word
+                  </button>
+                </div>
+                <span className="view-hint">
+                  {original
+                    ? 'Так файл выглядит в Word. Править и комментировать — во вкладке «Текст документа».'
+                    : 'Цвета и размеры шрифтов из Word видны во вкладке «Оригинал Word».'}
+                </span>
+              </div>
+            )}
+            {original && <OriginalDocx doc={initial} />}
+
             <div
+              hidden={original}
               className={`page ${isFile ? 'page-file' : ''}`}
               ref={pageRef}
               onMouseUp={() => mode !== 'edit' && setTimeout(updateFloat, 0)}
@@ -656,7 +691,7 @@ function Workspace({ initial }) {
                 </button>
               )}
             </div>
-            {!isFile && (
+            {!isFile && !original && (
               <div className="page-foot">
                 Слов: {wordCount.toLocaleString('ru-RU')} · символов:{' '}
                 {(editor?.storage.characterCount.characters() ?? 0).toLocaleString('ru-RU')}
@@ -664,7 +699,7 @@ function Workspace({ initial }) {
             )}
           </div>
 
-          {panelOpen && !isFile && (
+          {panelOpen && !isFile && !original && (
             <aside className="margin">
               <div className="margin-head">
                 <span>
@@ -749,6 +784,54 @@ function DownloadMenu({ doc, isFile, onExport }) {
   );
 }
 
+/** Точное отображение .docx (как в Word) — через docx-preview, грузится по требованию. */
+function OriginalDocx({ doc }) {
+  const ref = useRef(null);
+  const [state, setState] = useState('loading');
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [{ renderAsync }, blob] = await Promise.all([
+          import('docx-preview'),
+          fetch(fileUrl(doc.id)).then((r) => {
+            if (!r.ok) throw new Error();
+            return r.blob();
+          }),
+        ]);
+        if (cancelled || !ref.current) return;
+        await renderAsync(blob, ref.current, undefined, {
+          className: 'docx',
+          inWrapper: true,
+          breakPages: true,
+          ignoreLastRenderedPageBreak: true,
+          experimental: true,
+        });
+        if (!cancelled) setState('ready');
+      } catch {
+        if (!cancelled) setState('error');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [doc.id]);
+  return (
+    <div className="original">
+      {state === 'loading' && <div className="original-msg">Открываем файл Word…</div>}
+      {state === 'error' && (
+        <div className="original-msg">
+          Не удалось показать оригинал.{' '}
+          <a className="link-btn" href={fileUrl(doc.id, true)}>
+            Скачать файл
+          </a>
+        </div>
+      )}
+      <div ref={ref} className="original-body" />
+    </div>
+  );
+}
+
 function FileView({ doc, kind }) {
   if (kind === 'pdf') return <iframe className="file-frame" src={fileUrl(doc.id)} title={doc.title} />;
   if (kind === 'image') return <img className="file-image" src={fileUrl(doc.id)} alt={doc.title} />;
@@ -778,10 +861,8 @@ function ReviewCard({
   setStatus,
   onAddGeneral,
 }) {
-  const [grade, setGrade] = useState(meta.grade || '');
   const [remark, setRemark] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => setGrade(meta.grade || ''), [meta.grade]);
   const s = STATUS[meta.status];
   const canReview = canComment && isStudentWork;
 
@@ -811,28 +892,16 @@ function ReviewCard({
             <div className="review-label">Проверка работы</div>
             <div className="review-status">
               <span className={`badge badge-${s.tone}`}>{s.label}</span>
-              {meta.grade && <span className="grade">Оценка: {meta.grade}</span>}
               {anchorsCount > 0 && <span className="muted">· замечаний в тексте: {anchorsCount}</span>}
             </div>
             <p className="review-hint">{hint}</p>
           </div>
           {canReview && (
             <div className="review-controls">
-              <label className="grade-input">
-                <span>Оценка</span>
-                <input
-                  value={grade}
-                  placeholder="—"
-                  maxLength={12}
-                  onChange={(e) => setGrade(e.target.value)}
-                  onBlur={() => grade !== (meta.grade || '') && setStatus(meta.status, grade)}
-                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-                />
-              </label>
-              <button className="btn btn-glass btn-sm" onClick={() => setStatus('revision', grade)}>
+              <button className="btn btn-glass btn-sm" onClick={() => setStatus('revision')}>
                 На доработку
               </button>
-              <button className="btn btn-glow btn-sm" onClick={() => setStatus('accepted', grade)}>
+              <button className="btn btn-glow btn-sm" onClick={() => setStatus('accepted')}>
                 <Icon name="check" size={18} /> Принять
               </button>
             </div>

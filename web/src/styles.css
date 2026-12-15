@@ -471,3 +471,44 @@ p { margin: 0; }
   .doc-title { font-size: 16px; }
 }
 .c-who { flex: 1; }
+
+/* ---------- Таблицы ---------- */
+.editor .ProseMirror .tableWrapper { margin: 1em 0; overflow-x: auto; }
+.editor .ProseMirror table { border-collapse: collapse; table-layout: fixed; width: 100%; margin: 0; overflow: hidden; }
+.editor .ProseMirror th, .editor .ProseMirror td {
+  position: relative; min-width: 60px; padding: 6px 10px; vertical-align: top;
+  border: 1px solid #c9ced8; box-sizing: border-box; font-size: 15px; line-height: 1.45;
+}
+.editor .ProseMirror th { background: #f1f4f9; font-weight: 600; text-align: left; }
+.editor .ProseMirror td > p:last-child, .editor .ProseMirror th > p:last-child { margin-bottom: 0; }
+.editor .ProseMirror .selectedCell::after { content: ''; position: absolute; inset: 0; background: rgba(43, 140, 240, 0.14); pointer-events: none; z-index: 2; }
+.editor .ProseMirror .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: -2px; width: 4px; background: var(--blue-500); pointer-events: none; }
+.editor .ProseMirror.resize-cursor { cursor: col-resize; }
+.editor .ProseMirror sub, .editor .ProseMirror sup { font-size: 0.72em; }
+.editor .ProseMirror u { text-underline-offset: 2px; }
+
+.table-menu { min-width: 236px; padding: 6px; }
+.table-menu .menu-item { padding: 7px 10px; font-size: 13.5px; }
+.table-menu .menu-item:disabled { color: #b8bcc4; cursor: default; background: none; }
+.menu-sep { height: 1px; margin: 4px 6px; background: var(--line); }
+.grid-pick { display: grid; grid-template-columns: repeat(8, 20px); gap: 3px; padding: 4px; }
+.grid-pick button { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 3px; background: #fff; box-shadow: inset 0 0 0 1px #cfd4dd; cursor: pointer; }
+.grid-pick button.on { background: #d3e3fd; box-shadow: inset 0 0 0 1px var(--blue-500); }
+.grid-label { padding: 6px 4px 2px; font-size: 12.5px; color: var(--ink-faint); text-align: center; }
+
+/* ---------- Оригинал Word ---------- */
+.view-switch { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.view-switch .segmented { background: #fff; }
+.view-switch .segmented button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; }
+.view-hint { font-size: 12.5px; color: var(--ink-faint); }
+.original { overflow-x: auto; }
+.original-msg { padding: 40px; text-align: center; color: var(--ink-soft); background: #fff; border-radius: 4px; box-shadow: var(--ring); }
+.original-body .docx-wrapper { background: transparent !important; padding: 0 !important; align-items: center; }
+.original-body .docx-wrapper > section.docx {
+  margin-bottom: 18px !important;
+  box-shadow: 0 0 0 1px rgba(25, 25, 29, 0.06), 0 1px 3px rgba(15, 18, 30, 0.08), 0 10px 30px -12px rgba(15, 18, 30, 0.14) !important;
+}
+@media print { .view-switch { display: none !important; } }
+.view-switch .segmented button { flex: none; white-space: nowrap; }
+.c-who strong { display: block; }
+.c-role { display: inline-block; margin-left: 6px; vertical-align: 1px; }

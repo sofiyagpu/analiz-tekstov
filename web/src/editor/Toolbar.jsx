@@ -74,6 +74,79 @@ function LinkButton({ editor }) {
   );
 }
 
+function TableMenu({ editor }) {
+  const [open, setOpen] = useState(false);
+  const [hover, setHover] = useState([0, 0]);
+  const ref = useClickOutside(useCallback(() => setOpen(false), []));
+  const inTable = editor.isActive('table');
+  const run = (fn) => {
+    fn(editor.chain().focus()).run();
+    setOpen(false);
+  };
+  const Item = ({ label, cmd, can = true, danger }) => (
+    <button
+      type="button"
+      className={`menu-item ${danger ? 'danger' : ''}`}
+      disabled={!can}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => run(cmd)}
+    >
+      {label}
+    </button>
+  );
+  const can = editor.can();
+  return (
+    <span className="tb-pop" ref={ref}>
+      <Btn icon="table" label="Таблица" active={inTable} onClick={() => setOpen(!open)}>
+        <Icon name="dropDown" size={16} />
+      </Btn>
+      {open && (
+        <div className="tb-pop-body table-menu">
+          {inTable ? (
+            <>
+              <Item label="Вставить строку выше" cmd={(c) => c.addRowBefore()} />
+              <Item label="Вставить строку ниже" cmd={(c) => c.addRowAfter()} />
+              <Item label="Вставить столбец слева" cmd={(c) => c.addColumnBefore()} />
+              <Item label="Вставить столбец справа" cmd={(c) => c.addColumnAfter()} />
+              <div className="menu-sep" />
+              <Item label="Объединить ячейки" cmd={(c) => c.mergeCells()} can={can.mergeCells()} />
+              <Item label="Разделить ячейку" cmd={(c) => c.splitCell()} can={can.splitCell()} />
+              <Item label="Строка-заголовок вкл/выкл" cmd={(c) => c.toggleHeaderRow()} />
+              <div className="menu-sep" />
+              <Item label="Удалить строку" cmd={(c) => c.deleteRow()} danger />
+              <Item label="Удалить столбец" cmd={(c) => c.deleteColumn()} danger />
+              <Item label="Удалить таблицу" cmd={(c) => c.deleteTable()} danger />
+            </>
+          ) : (
+            <>
+              <div className="grid-pick" onMouseLeave={() => setHover([0, 0])}>
+                {Array.from({ length: 8 * 8 }, (_, i) => {
+                  const r = Math.floor(i / 8) + 1;
+                  const c = (i % 8) + 1;
+                  return (
+                    <button
+                      type="button"
+                      key={i}
+                      aria-label={`${c} × ${r}`}
+                      className={r <= hover[0] && c <= hover[1] ? 'on' : ''}
+                      onMouseEnter={() => setHover([r, c])}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => run((ch) => ch.insertTable({ rows: r, cols: c, withHeaderRow: true }))}
+                    />
+                  );
+                })}
+              </div>
+              <div className="grid-label">
+                {hover[0] ? `${hover[1]} × ${hover[0]} (столбцы × строки)` : 'Выберите размер таблицы'}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </span>
+  );
+}
+
 export default function Toolbar({ editor, mode, canComment, onAddComment }) {
   if (!editor) return <div className="toolbar" />;
   const editable = mode === 'edit';
@@ -130,6 +203,8 @@ export default function Toolbar({ editor, mode, canComment, onAddComment }) {
             onClick={() => c().toggleUnderline().run()}
           />
           <Btn icon="strike" label="Зачёркнутый" active={editor.isActive('strike')} onClick={() => c().toggleStrike().run()} />
+          <Btn icon="superscript" label="Надстрочный (x²)" active={editor.isActive('superscript')} onClick={() => c().toggleSuperscript().run()} />
+          <Btn icon="subscript" label="Подстрочный (H₂O)" active={editor.isActive('subscript')} onClick={() => c().toggleSubscript().run()} />
           <Popover
             trigger={(toggle) => (
               <Btn label="Цвет текста" onClick={toggle}>
@@ -213,6 +288,7 @@ export default function Toolbar({ editor, mode, canComment, onAddComment }) {
           <span className="tb-sep" />
           <Btn icon="bulletList" label="Маркированный список" active={editor.isActive('bulletList')} onClick={() => c().toggleBulletList().run()} />
           <Btn icon="orderedList" label="Нумерованный список" active={editor.isActive('orderedList')} onClick={() => c().toggleOrderedList().run()} />
+          <TableMenu editor={editor} />
           <Btn icon="quote" label="Цитата" active={editor.isActive('blockquote')} onClick={() => c().toggleBlockquote().run()} />
           <span className="tb-sep" />
           <Btn icon="clear" label="Очистить форматирование" onClick={() => {

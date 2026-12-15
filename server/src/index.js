@@ -1,12 +1,12 @@
 import express from 'express';
 import multer from 'multer';
-import mammoth from 'mammoth';
 import sanitizeHtml from 'sanitize-html';
 import { existsSync, readFileSync, renameSync, unlinkSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db, UPLOAD_DIR } from './db.js';
 import { hashPassword, newToken, verifyPassword } from './auth.js';
+import { docxToHtml } from './docx.js';
 
 const app = express();
 app.use(express.json({ limit: '25mb' }));
@@ -16,7 +16,8 @@ app.use(express.json({ limit: '25mb' }));
 const SANITIZE = {
   allowedTags: [
     'p', 'br', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 's', 'strike',
-    'ul', 'ol', 'li', 'blockquote', 'code', 'pre', 'a', 'span', 'mark', 'hr', 'img',
+    'ul', 'ol', 'li', 'blockquote', 'code', 'pre', 'a', 'span', 'mark', 'hr', 'img', 'sub', 'sup',
+    'table', 'colgroup', 'col', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
   ],
   allowedAttributes: {
     a: ['href', 'target', 'rel'],
@@ -24,6 +25,10 @@ const SANITIZE = {
     mark: ['data-color', 'style'],
     p: ['style'], h1: ['style'], h2: ['style'], h3: ['style'], h4: ['style'],
     img: ['src', 'alt'],
+    table: ['style'],
+    col: ['style', 'span'],
+    th: ['colspan', 'rowspan', 'colwidth', 'style'],
+    td: ['colspan', 'rowspan', 'colwidth', 'style'],
   },
   allowedStyles: {
     '*': {
@@ -31,6 +36,8 @@ const SANITIZE = {
       'background-color': [/^#[0-9a-f]{3,8}$/i, /^rgba?\([\d\s.,%]+\)$/i],
       'font-family': [/^[\w\s"',-]+$/],
       'text-align': [/^(left|right|center|justify)$/],
+      width: [/^\d+(\.\d+)?(px|%)$/],
+      'min-width': [/^\d+(\.\d+)?px$/],
     },
   },
   allowedSchemes: ['http', 'https', 'mailto'],
@@ -157,8 +164,7 @@ app.post('/api/documents/upload', auth, upload.single('file'), async (req, res) 
   let html = '';
   try {
     if (ext === '.docx') {
-      const result = await mammoth.convertToHtml({ path: stored });
-      html = result.value;
+      html = await docxToHtml(stored);
     } else if (['.txt', '.md'].includes(ext)) {
       const text = readFileSync(stored, 'utf8').replace(/\r\n/g, '\n');
       html = text
@@ -230,22 +236,18 @@ app.patch('/api/documents/:id', auth, (req, res) => {
   res.json({ ok: true, version, updated_at });
 });
 
-// Статус работы: ученик сдаёт на проверку, учитель принимает / возвращает и ставит оценку.
+// Статус работы: ученик сдаёт на проверку, учитель принимает или возвращает на доработку.
 app.patch('/api/documents/:id/status', auth, (req, res) => {
   const doc = loadDoc(req, res);
   if (!doc) return;
-  const { status, grade } = req.body || {};
+  const { status } = req.body || {};
   const allowed = doc.can_review
     ? ['draft', 'submitted', 'revision', 'accepted']
     : doc.can_edit
       ? ['draft', 'submitted']
       : [];
   if (!allowed.includes(status)) return fail(res, 403, 'Нельзя установить такой статус');
-  db.prepare('UPDATE documents SET status = ?, grade = ? WHERE id = ?').run(
-    status,
-    doc.can_review ? (grade ?? doc.grade) || null : doc.grade,
-    doc.id,
-  );
+  db.prepare('UPDATE documents SET status = ? WHERE id = ?').run(status, doc.id);
   res.json({ ok: true });
 });
 
